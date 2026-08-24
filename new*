@@ -1,0 +1,2193 @@
+import json
+import os
+
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    LabeledPrice,
+)
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    CallbackQueryHandler,
+    ContextTypes,
+    MessageHandler,
+    PreCheckoutQueryHandler,
+    filters,
+)
+
+# ==================================================
+# TOKEN
+# ==================================================
+
+TOKEN = os.getenv("BOT_TOKEN")
+
+# ==================================================
+# PREMIUM SETTINGS
+# ==================================================
+
+# Нархи Premium бо Telegram Stars
+PREMIUM_STARS = 100
+
+# Номи Premium
+PREMIUM_TITLE = "⭐ Python Academy Premium"
+
+# Payload-и пардохт
+PREMIUM_PAYLOAD = "python_academy_premium_100"
+
+# ==================================================
+# USERS FILE
+# ==================================================
+
+USERS_FILE = "users.json"
+
+
+def load_users():
+    if not os.path.exists(USERS_FILE):
+        return {}
+
+    try:
+        with open(USERS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    except Exception as e:
+        print("❌ Хатои хондани users.json:", e)
+        return {}
+
+
+users = load_users()
+
+
+def save_users():
+    try:
+        with open(USERS_FILE, "w", encoding="utf-8") as f:
+            json.dump(
+                users,
+                f,
+                ensure_ascii=False,
+                indent=2
+            )
+
+    except Exception as e:
+        print("❌ Хатои сабти users:", e)
+
+
+# ==================================================
+# USER SYSTEM
+# ==================================================
+
+def create_user(user_id, name):
+
+    user_id = str(user_id)
+
+    if user_id not in users:
+
+        users[user_id] = {
+            "name": name,
+            "points": 0,
+            "lessons": [],
+            "tests": 0,
+            "premium": False,
+            "premium_payment_id": None,
+        }
+
+        save_users()
+
+
+def get_user(user_id):
+
+    user_id = str(user_id)
+
+    if user_id not in users:
+
+        create_user(
+            user_id,
+            "User"
+        )
+
+    # Барои корбарони кӯҳна
+    # ки пеш аз илова шудани Premium сохта шудаанд
+
+    if "premium" not in users[user_id]:
+        users[user_id]["premium"] = False
+
+    if "premium_payment_id" not in users[user_id]:
+        users[user_id]["premium_payment_id"] = None
+
+    return users[user_id]
+
+
+# ==================================================
+# MAIN MENU
+# ==================================================
+
+def main_menu():
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                "📚 Дарсҳо",
+                callback_data="lessons"
+            ),
+
+            InlineKeyboardButton(
+                "📝 Тестҳо",
+                callback_data="tests"
+            ),
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🏆 Профил",
+                callback_data="profile"
+            ),
+
+            InlineKeyboardButton(
+                "📊 Пешрафт",
+                callback_data="progress"
+            ),
+        ],
+
+        [
+            InlineKeyboardButton(
+                "⭐ Premium",
+                callback_data="premium"
+            ),
+
+            InlineKeyboardButton(
+                "ℹ️ Дар бораи бот",
+                callback_data="about"
+            ),
+        ],
+
+    ]
+
+    return InlineKeyboardMarkup(keyboard)
+
+
+# ==================================================
+# LESSONS
+# ==================================================
+
+lessons = {
+
+    1: (
+        "Python чист?",
+        """🐍 ДАРСИ 1 — PYTHON
+
+Python яке аз забонҳои машҳури барномасозӣ мебошад.
+
+Бо Python метавон:
+• барнома сохт
+• Telegram Bot сохт
+• сайт сохт
+• AI омӯзонд
+• маълумот таҳлил кард
+
+Мисол:
+
+print("Hello World")
+
+Ин код Hello World-ро нишон медиҳад."""
+    ),
+
+    2: (
+        "print()",
+        """🐍 ДАРСИ 2 — print()
+
+print() маълумотро дар экран нишон медиҳад.
+
+Мисол:
+
+print("Салом!")
+print(100)
+
+Натиҷа:
+
+Салом!
+100"""
+    ),
+
+    3: (
+        "Тағйирёбандаҳо",
+        """🐍 ДАРСИ 3 — VARIABLES
+
+Тағйирёбанда барои нигоҳ доштани маълумот истифода мешавад.
+
+Мисол:
+
+name = "Husniddin"
+age = 17
+
+print(name)
+print(age)"""
+    ),
+
+    4: (
+        "input()",
+        """🐍 ДАРСИ 4 — input()
+
+Бо input() аз корбар маълумот мегирем.
+
+Мисол:
+
+name = input("Номат чист? ")
+
+print("Салом", name)"""
+    ),
+
+    5: (
+        "if / else",
+        """🐍 ДАРСИ 5 — if / else
+
+Барои санҷидани шарт истифода мешавад.
+
+Мисол:
+
+age = 18
+
+if age >= 18:
+    print("Калонсол")
+else:
+    print("Ноболиғ")"""
+    ),
+
+    6: (
+        "Операторҳо",
+        """🐍 ДАРСИ 6 — ОПЕРАТОРҲО
+
+Операторҳои асосӣ:
+
++
+-
+*
+/
+
+Мисол:
+
+a = 10
+b = 5
+
+print(a + b)
+print(a - b)
+print(a * b)
+print(a / b)"""
+    ),
+
+    7: (
+        "while",
+        """🐍 ДАРСИ 7 — while
+
+while барои такрор кардани код истифода мешавад.
+
+Мисол:
+
+number = 1
+
+while number <= 5:
+    print(number)
+    number += 1"""
+    ),
+
+    8: (
+        "for",
+        """🐍 ДАРСИ 8 — for
+
+for низ барои такрор истифода мешавад.
+
+Мисол:
+
+for i in range(5):
+    print(i)
+
+Натиҷа:
+
+0
+1
+2
+3
+4"""
+    ),
+
+    9: (
+        "List",
+        """🐍 ДАРСИ 9 — LIST
+
+List барои нигоҳ доштани якчанд маълумот истифода мешавад.
+
+Мисол:
+
+fruits = ["Apple", "Banana", "Orange"]
+
+print(fruits)
+
+Барои гирифтани элементи аввал:
+
+print(fruits[0])"""
+    ),
+
+    10: (
+        "append()",
+        """🐍 ДАРСИ 10 — append()
+
+append() ба List маълумоти нав илова мекунад.
+
+Мисол:
+
+names = ["Ali", "Bob"]
+
+names.append("Husniddin")
+
+print(names)"""
+    ),
+
+    11: (
+        "Функсияҳо",
+        """⭐ ДАРСИ 11 — ФУНКСИЯҲО
+
+Функсия блоки код мебошад.
+
+Мисол:
+
+def hello():
+    print("Салом!")
+
+hello()
+
+Функсияҳо кодро тартибнок мекунанд."""
+    ),
+
+    12: (
+        "Параметрҳо",
+        """⭐ ДАРСИ 12 — ПАРАМЕТРҲО
+
+Функсия метавонад параметр дошта бошад.
+
+Мисол:
+
+def hello(name):
+    print("Салом", name)
+
+hello("Husniddin")"""
+    ),
+
+    13: (
+        "return",
+        """⭐ ДАРСИ 13 — return
+
+return натиҷаи функсияро бармегардонад.
+
+Мисол:
+
+def add(a, b):
+    return a + b
+
+result = add(5, 3)
+
+print(result)"""
+    ),
+
+    14: (
+        "Dictionary",
+        """⭐ ДАРСИ 14 — DICTIONARY
+
+Dictionary маълумотро ҳамчун key ва value нигоҳ медорад.
+
+Мисол:
+
+user = {
+    "name": "Husniddin",
+    "age": 17
+}
+
+print(user["name"])"""
+    ),
+
+    15: (
+        "try / except",
+        """⭐ ДАРСИ 15 — try / except
+
+Барои коркарди хатогиҳо истифода мешавад.
+
+Мисол:
+
+try:
+    number = int(input("Рақам: "))
+    print(number)
+
+except:
+    print("Ин рақам нест!")"""
+    ),
+
+    16: (
+        "File",
+        """⭐ ДАРСИ 16 — FILE
+
+Python метавонад файлҳоро хонда ва нависад.
+
+Мисол:
+
+with open("test.txt", "w") as file:
+    file.write("Hello")"""
+    ),
+
+    17: (
+        "Modules",
+        """⭐ ДАРСИ 17 — MODULES
+
+Module китобхона ё файли Python мебошад.
+
+Мисол:
+
+import math
+
+print(math.sqrt(25))"""
+    ),
+
+    18: (
+        "Random",
+        """⭐ ДАРСИ 18 — RANDOM
+
+Бо random рақамҳои тасодуфӣ гирифтан мумкин.
+
+Мисол:
+
+import random
+
+number = random.randint(1, 10)
+
+print(number)"""
+    ),
+
+    19: (
+        "Telegram Bot",
+        """⭐ ДАРСИ 19 — TELEGRAM BOT
+
+Бо Python мо метавонем Telegram Bot созем.
+
+Китобхонаи машҳур:
+
+python-telegram-bot
+
+Мисол:
+
+from telegram import Update"""
+    ),
+
+    20: (
+        "Лоиҳаи аввал",
+        """⭐ ДАРСИ 20 — ЛОИҲА
+
+Акнун ту метавонӣ лоиҳаи аввалини худро созӣ.
+
+Масалан:
+
+🤖 Telegram Bot
+🧮 Calculator
+📝 Test App
+🎮 Game
+📚 Learning App
+
+Қадами оянда — сохтани лоиҳаи воқеӣ мебошад."""
+    ),
+}
+
+
+# ==================================================
+# TESTS
+# ==================================================
+
+tests = [
+
+    {
+        "question":
+            "Кадом функсия матнро дар экран нишон медиҳад?",
+        "answers":
+            ["input()", "print()", "append()", "return"],
+        "correct": 1,
+    },
+
+    {
+        "question":
+            "Кадом калима барои шарт истифода мешавад?",
+        "answers":
+            ["if", "for", "import", "def"],
+        "correct": 0,
+    },
+
+    {
+        "question":
+            "Барои илова кардани элемент ба List кадом метод истифода мешавад?",
+        "answers":
+            ["add()", "insert()", "append()", "put()"],
+        "correct": 2,
+    },
+
+    {
+        "question":
+            "Барои сохтани функсия кадом калима истифода мешавад?",
+        "answers":
+            ["function", "def", "func", "create"],
+        "correct": 1,
+    },
+
+    {
+        "question":
+            "Кадом китобхона барои Telegram Bot истифода мешавад?",
+        "answers":
+            [
+                "python-telegram-bot",
+                "pygame",
+                "numpy",
+                "flask",
+            ],
+        "correct": 0,
+    },
+]
+
+
+# ==================================================
+# START
+# ==================================================
+
+async def start(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    user = update.effective_user
+
+    create_user(
+        user.id,
+        user.first_name or "User"
+    )
+
+    await update.message.reply_text(
+
+        f"Салом, {user.first_name}! 👋\n\n"
+
+        "🐍 Хуш омадӣ ба Python Academy!\n\n"
+
+        "Дар ин бот ту Python-ро "
+        "қадам ба қадам меомӯзӣ.\n\n"
+
+        "📚 20 дарс\n"
+        "📝 Тестҳо\n"
+        "🏆 Холҳо\n"
+        "📊 Пешрафт\n"
+        "⭐ Premium — 100 Stars",
+
+        reply_markup=main_menu()
+    )
+
+
+# ==================================================
+# LESSON LIST
+# ==================================================
+
+async def show_lessons(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    keyboard = []
+
+    for number in range(1, 21):
+
+        title = lessons[number][0]
+
+        if number >= 11 and not user["premium"]:
+
+            button_text = f"🔒 {number}. {title}"
+
+        elif number >= 11:
+
+            button_text = f"⭐ {number}. {title}"
+
+        else:
+
+            button_text = f"📖 {number}. {title}"
+
+        keyboard.append([
+
+            InlineKeyboardButton(
+                button_text,
+                callback_data=f"lesson_{number}"
+            )
+
+        ])
+
+    keyboard.append([
+
+        InlineKeyboardButton(
+            "🔙 Меню",
+            callback_data="menu"
+        )
+
+    ])
+
+    if user["premium"]:
+
+        description = (
+            "📚 РӮЙХАТИ ДАРСҲО\n\n"
+            "⭐ Premium фаъол аст.\n"
+            "Ҳамаи 20 дарс барои ту кушодаанд."
+        )
+
+    else:
+
+        description = (
+            "📚 РӮЙХАТИ ДАРСҲО\n\n"
+            "Дарсҳои 1–10 ройгон мебошанд.\n"
+            "Дарсҳои 11–20 барои Premium мебошанд."
+        )
+
+    await query.edit_message_text(
+
+        description,
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# OPEN LESSON
+# ==================================================
+
+async def open_lesson(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    number = int(
+        query.data.split("_")[1]
+    )
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    # ----------------------------------------------
+    # PREMIUM CHECK
+    # ----------------------------------------------
+
+    if number >= 11 and not user["premium"]:
+
+        keyboard = [
+
+            [
+                InlineKeyboardButton(
+                    "⭐ Харидани Premium",
+                    callback_data="premium"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🔙 Дарсҳо",
+                    callback_data="lessons"
+                )
+            ],
+
+        ]
+
+        await query.edit_message_text(
+
+            "🔒 ИН ДАРС БО PREMIUM КУШОДА МЕШАВАД.\n\n"
+
+            "⭐ Premium харидорӣ кун ва "
+            "дарсҳои 11–20-ро кушо.\n\n"
+
+            f"💫 Нарх: {PREMIUM_STARS} Stars",
+
+            reply_markup=InlineKeyboardMarkup(
+                keyboard
+            )
+        )
+
+        return
+
+    title, text = lessons[number]
+
+    # ----------------------------------------------
+    # ADD PROGRESS
+    # ----------------------------------------------
+
+    if number not in user["lessons"]:
+
+        user["lessons"].append(number)
+
+        user["points"] += 5
+
+        save_users()
+
+        bonus = "\n\n🎯 +5 хол гирифтӣ!"
+
+    else:
+
+        bonus = ""
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                "📚 Дарсҳо",
+                callback_data="lessons"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🏠 Меню",
+                callback_data="menu"
+            )
+        ],
+
+    ]
+
+    await query.edit_message_text(
+
+        text + bonus,
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# TEST MENU
+# ==================================================
+
+async def show_tests(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    keyboard = []
+
+    for i in range(len(tests)):
+
+        keyboard.append([
+
+            InlineKeyboardButton(
+                f"📝 Тести {i + 1}",
+                callback_data=f"test_{i}"
+            )
+
+        ])
+
+    keyboard.append([
+
+        InlineKeyboardButton(
+            "🔙 Меню",
+            callback_data="menu"
+        )
+
+    ])
+
+    await query.edit_message_text(
+
+        "📝 ТЕСТҲО\n\n"
+        "Ҳар ҷавоби дуруст = +10 хол.",
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# START TEST
+# ==================================================
+
+async def start_test(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    number = int(
+        query.data.split("_")[1]
+    )
+
+    test = tests[number]
+
+    keyboard = []
+
+    for i, answer in enumerate(
+        test["answers"]
+    ):
+
+        keyboard.append([
+
+            InlineKeyboardButton(
+                answer,
+                callback_data=f"answer_{number}_{i}"
+            )
+
+        ])
+
+    await query.edit_message_text(
+
+        f"📝 ТЕСТ {number + 1}\n\n"
+        f"{test['question']}",
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# ANSWER TEST
+# ==================================================
+
+async def answer_test(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    parts = query.data.split("_")
+
+    test_number = int(parts[1])
+
+    answer_number = int(parts[2])
+
+    test = tests[test_number]
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    if answer_number == test["correct"]:
+
+        user["points"] += 10
+
+        user["tests"] += 1
+
+        save_users()
+
+        text = (
+            "✅ ҶАВОБИ ДУРУСТ!\n\n"
+            "🎯 +10 хол"
+        )
+
+    else:
+
+        text = (
+
+            "❌ ҶАВОБИ НОДУРУСТ.\n\n"
+
+            "Ҷавоби дуруст:\n"
+
+            f"👉 {test['answers'][test['correct']]}"
+        )
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                "📝 Тестҳои дигар",
+                callback_data="tests"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🏠 Меню",
+                callback_data="menu"
+            )
+        ],
+
+    ]
+
+    await query.edit_message_text(
+
+        text,
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# PROFILE
+# ==================================================
+
+async def profile(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    premium_status = (
+
+        "⭐ ФАЪОЛ"
+
+        if user["premium"]
+
+        else "🔒 Нест"
+    )
+
+    await query.edit_message_text(
+
+        "👤 ПРОФИЛ\n\n"
+
+        f"Ном: {user['name']}\n"
+        f"🏆 Хол: {user['points']}\n"
+        f"📚 Дарсҳо: {len(user['lessons'])}/20\n"
+        f"📝 Ҷавобҳои дуруст: {user['tests']}\n"
+        f"⭐ Premium: {premium_status}",
+
+        reply_markup=InlineKeyboardMarkup([
+
+            [
+                InlineKeyboardButton(
+                    "🔙 Меню",
+                    callback_data="menu"
+                )
+            ]
+
+        ])
+    )
+
+
+# ==================================================
+# PROGRESS
+# ==================================================
+
+async def progress(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    completed = len(
+        user["lessons"]
+    )
+
+    percent = int(
+        completed / 20 * 100
+    )
+
+    await query.edit_message_text(
+
+        "📊 ПЕШРАФТИ ТУ\n\n"
+
+        f"📚 Дарсҳо: {completed}/20\n"
+        f"📈 Пешрафт: {percent}%\n"
+        f"🏆 Холҳо: {user['points']}\n\n"
+
+        "🔥 Давом деҳ!",
+
+        reply_markup=InlineKeyboardMarkup([
+
+            [
+                InlineKeyboardButton(
+                    "📚 Дарсҳо",
+                    callback_data="lessons"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🏠 Меню",
+                    callback_data="menu"
+                )
+            ],
+
+        ])
+    )
+
+
+# ==================================================
+# PREMIUM PAGE
+# ==================================================
+
+async def premium(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    if user["premium"]:
+
+        await query.edit_message_text(
+
+            "⭐ PREMIUM ФАЪОЛ АСТ!\n\n"
+
+            "🚀 Ту ҳоло ба ҳамаи 20 дарс "
+            "дастрасӣ дорӣ.\n\n"
+
+            "📚 Дарсҳои 11–20 кушодаанд.",
+
+            reply_markup=InlineKeyboardMarkup([
+
+                [
+                    InlineKeyboardButton(
+                        "📚 Дарсҳо",
+                        callback_data="lessons"
+                    )
+                ],
+
+                [
+                    InlineKeyboardButton(
+                        "🏠 Меню",
+                        callback_data="menu"
+                    )
+                ],
+
+            ])
+        )
+
+        return
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                f"⭐ Харидани Premium — {PREMIUM_STARS} Stars",
+                callback_data="buy_premium"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🔙 Меню",
+                callback_data="menu"
+            )
+        ],
+
+    ]
+
+    await query.edit_message_text(
+
+        "⭐ PYTHON ACADEMY PREMIUM\n\n"
+
+        "Бо Premium ту мегирӣ:\n\n"
+
+        "✅ Дарсҳои 1–20\n"
+        "✅ Дарсҳои пешрафтаи Python\n"
+        "✅ Лоиҳаҳои бештар\n"
+        "✅ Машқҳои иловагӣ\n"
+        "✅ Дастрасии доимӣ\n\n"
+
+        f"💫 Нарх: {PREMIUM_STARS} Telegram Stars\n\n"
+
+        "Пас аз пардохти муваффақ Premium "
+        "худкор фаъол мешавад. 🚀",
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# BUY PREMIUM
+# ==================================================
+
+async def buy_premium(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    # Агар аллакай Premium дошта бошад
+    if user["premium"]:
+
+        await query.edit_message_text(
+
+            "⭐ Premium аллакай фаъол аст! 🚀",
+
+            reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# OPEN LESSON
+# ==================================================
+
+async def open_lesson(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    number = int(
+        query.data.split("_")[1]
+    )
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    # ----------------------------------------------
+    # PREMIUM CHECK
+    # ----------------------------------------------
+
+    if number >= 11 and not user["premium"]:
+
+        keyboard = [
+
+            [
+                InlineKeyboardButton(
+                    "⭐ Харидани Premium",
+                    callback_data="premium"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🔙 Дарсҳо",
+                    callback_data="lessons"
+                )
+            ],
+
+        ]
+
+        await query.edit_message_text(
+
+            "🔒 ИН ДАРС БО PREMIUM КУШОДА МЕШАВАД.\n\n"
+
+            "⭐ Premium харидорӣ кун ва "
+            "дарсҳои 11–20-ро кушо.\n\n"
+
+            f"💫 Нарх: {PREMIUM_STARS} Stars",
+
+            reply_markup=InlineKeyboardMarkup(
+                keyboard
+            )
+        )
+
+        return
+
+    title, text = lessons[number]
+
+    # ----------------------------------------------
+    # ADD PROGRESS
+    # ----------------------------------------------
+
+    if number not in user["lessons"]:
+
+        user["lessons"].append(number)
+
+        user["points"] += 5
+
+        save_users()
+
+        bonus = "\n\n🎯 +5 хол гирифтӣ!"
+
+    else:
+
+        bonus = ""
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                "📚 Дарсҳо",
+                callback_data="lessons"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🏠 Меню",
+                callback_data="menu"
+            )
+        ],
+
+    ]
+
+    await query.edit_message_text(
+
+        text + bonus,
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# TEST MENU
+# ==================================================
+
+async def show_tests(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    keyboard = []
+
+    for i in range(len(tests)):
+
+        keyboard.append([
+
+            InlineKeyboardButton(
+                f"📝 Тести {i + 1}",
+                callback_data=f"test_{i}"
+            )
+
+        ])
+
+    keyboard.append([
+
+        InlineKeyboardButton(
+            "🔙 Меню",
+            callback_data="menu"
+        )
+
+    ])
+
+    await query.edit_message_text(
+
+        "📝 ТЕСТҲО\n\n"
+        "Ҳар ҷавоби дуруст = +10 хол.",
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# START TEST
+# ==================================================
+
+async def start_test(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    number = int(
+        query.data.split("_")[1]
+    )
+
+    test = tests[number]
+
+    keyboard = []
+
+    for i, answer in enumerate(
+        test["answers"]
+    ):
+
+        keyboard.append([
+
+            InlineKeyboardButton(
+                answer,
+                callback_data=f"answer_{number}_{i}"
+            )
+
+        ])
+
+    await query.edit_message_text(
+
+        f"📝 ТЕСТ {number + 1}\n\n"
+        f"{test['question']}",
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# ANSWER TEST
+# ==================================================
+
+async def answer_test(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    parts = query.data.split("_")
+
+    test_number = int(parts[1])
+
+    answer_number = int(parts[2])
+
+    test = tests[test_number]
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    if answer_number == test["correct"]:
+
+        user["points"] += 10
+
+        user["tests"] += 1
+
+        save_users()
+
+        text = (
+            "✅ ҶАВОБИ ДУРУСТ!\n\n"
+            "🎯 +10 хол"
+        )
+
+    else:
+
+        text = (
+
+            "❌ ҶАВОБИ НОДУРУСТ.\n\n"
+
+            "Ҷавоби дуруст:\n"
+
+            f"👉 {test['answers'][test['correct']]}"
+        )
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                "📝 Тестҳои дигар",
+                callback_data="tests"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🏠 Меню",
+                callback_data="menu"
+            )
+        ],
+
+    ]
+
+    await query.edit_message_text(
+
+        text,
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# PROFILE
+# ==================================================
+
+async def profile(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    premium_status = (
+
+        "⭐ ФАЪОЛ"
+
+        if user["premium"]
+
+        else "🔒 Нест"
+    )
+
+    await query.edit_message_text(
+
+        "👤 ПРОФИЛ\n\n"
+
+        f"Ном: {user['name']}\n"
+        f"🏆 Хол: {user['points']}\n"
+        f"📚 Дарсҳо: {len(user['lessons'])}/20\n"
+        f"📝 Ҷавобҳои дуруст: {user['tests']}\n"
+        f"⭐ Premium: {premium_status}",
+
+        reply_markup=InlineKeyboardMarkup([
+
+            [
+                InlineKeyboardButton(
+                    "🔙 Меню",
+                    callback_data="menu"
+                )
+            ]
+
+        ])
+    )
+
+
+# ==================================================
+# PROGRESS
+# ==================================================
+
+async def progress(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    completed = len(
+        user["lessons"]
+    )
+
+    percent = int(
+        completed / 20 * 100
+    )
+
+    await query.edit_message_text(
+
+        "📊 ПЕШРАФТИ ТУ\n\n"
+
+        f"📚 Дарсҳо: {completed}/20\n"
+        f"📈 Пешрафт: {percent}%\n"
+        f"🏆 Холҳо: {user['points']}\n\n"
+
+        "🔥 Давом деҳ!",
+
+        reply_markup=InlineKeyboardMarkup([
+
+            [
+                InlineKeyboardButton(
+                    "📚 Дарсҳо",
+                    callback_data="lessons"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "🏠 Меню",
+                    callback_data="menu"
+                )
+            ],
+
+        ])
+    )
+
+
+# ==================================================
+# PREMIUM PAGE
+# ==================================================
+
+async def premium(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    if user["premium"]:
+
+        await query.edit_message_text(
+
+            "⭐ PREMIUM ФАЪОЛ АСТ!\n\n"
+
+            "🚀 Ту ҳоло ба ҳамаи 20 дарс "
+            "дастрасӣ дорӣ.\n\n"
+
+            "📚 Дарсҳои 11–20 кушодаанд.",
+
+            reply_markup=InlineKeyboardMarkup([
+
+                [
+                    InlineKeyboardButton(
+                        "📚 Дарсҳо",
+                        callback_data="lessons"
+                    )
+                ],
+
+                [
+                    InlineKeyboardButton(
+                        "🏠 Меню",
+                        callback_data="menu"
+                    )
+                ],
+
+            ])
+        )
+
+        return
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                f"⭐ Харидани Premium — {PREMIUM_STARS} Stars",
+                callback_data="buy_premium"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🔙 Меню",
+                callback_data="menu"
+            )
+        ],
+
+    ]
+
+    await query.edit_message_text(
+
+        "⭐ PYTHON ACADEMY PREMIUM\n\n"
+
+        "Бо Premium ту мегирӣ:\n\n"
+
+        "✅ Дарсҳои 1–20\n"
+        "✅ Дарсҳои пешрафтаи Python\n"
+        "✅ Лоиҳаҳои бештар\n"
+        "✅ Машқҳои иловагӣ\n"
+        "✅ Дастрасии доимӣ\n\n"
+
+        f"💫 Нарх: {PREMIUM_STARS} Telegram Stars\n\n"
+
+        "Пас аз пардохти муваффақ Premium "
+        "худкор фаъол мешавад. 🚀",
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# BUY PREMIUM
+# ==================================================
+
+async def buy_premium(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    user = get_user(
+        query.from_user.id
+    )
+
+    # Агар аллакай Premium дошта бошад
+    if user["premium"]:
+
+        await query.edit_message_text(
+
+            "⭐ Premium аллакай фаъол аст! 🚀",
+
+            reply_markup=InlineKeyboardMarkup([
+
+                [
+                    InlineKeyboardButton(
+                        "📚 Дарсҳо",
+                        callback_data="lessons"
+                    )
+                ],
+
+                [
+                    InlineKeyboardButton(
+                        "🏠 Меню",
+                        callback_data="menu"
+                    )
+                ],
+
+            ])
+        )
+
+        return
+
+    # ----------------------------------------------
+    # TELEGRAM STARS INVOICE
+    # ----------------------------------------------
+
+    prices = [
+
+        LabeledPrice(
+            label="⭐ Python Academy Premium",
+            amount=PREMIUM_STARS
+        )
+
+    ]
+
+    await context.bot.send_invoice(
+
+        chat_id=query.from_user.id,
+
+        title=PREMIUM_TITLE,
+
+        description=(
+            "Дастрасӣ ба дарсҳои 11–20 "
+            "ва тамоми имкониятҳои Premium."
+        ),
+
+        payload=PREMIUM_PAYLOAD,
+
+        currency="XTR",
+
+        prices=prices,
+
+        # Барои Telegram Stars provider_token лозим нест.
+    )
+
+
+# ==================================================
+# PRE-CHECKOUT
+# ==================================================
+
+async def precheckout_callback(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.pre_checkout_query
+
+    # Танҳо invoice-и Premium-ро қабул мекунем
+    if query.invoice_payload != PREMIUM_PAYLOAD:
+
+        await query.answer(
+
+            ok=False,
+
+            error_message=(
+                "Ин пардохт дигар эътибор надорад."
+            )
+        )
+
+        return
+
+    # Санҷиши нарх
+    if query.total_amount != PREMIUM_STARS:
+
+        await query.answer(
+
+            ok=False,
+
+            error_message=(
+                "Нархи Premium нодуруст аст."
+            )
+        )
+
+        return
+
+    # Ҳама чиз дуруст аст
+    await query.answer(ok=True)
+
+
+# ==================================================
+# SUCCESSFUL PAYMENT
+# ==================================================
+
+async def successful_payment(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    payment = update.message.successful_payment
+
+    # Танҳо Premium-и худамон
+    if payment.invoice_payload != PREMIUM_PAYLOAD:
+
+        return
+
+    user = get_user(
+        update.effective_user.id
+    )
+
+    # Premium фаъол мешавад
+    user["premium"] = True
+
+    # ID-и пардохтро нигоҳ медорем
+    user["premium_payment_id"] = (
+        payment.telegram_payment_charge_id
+    )
+
+    save_users()
+
+    await update.message.reply_text(
+
+        "🎉 ТАБРИК!\n\n"
+
+        "⭐ Premium бомуваффақият фаъол шуд!\n\n"
+
+        "Ҳоло ту ба ҳамаи дарсҳои "
+        "1–20 дастрасӣ дорӣ. 🚀\n\n"
+
+        "📚 Аз дарси 11 оғоз карда метавонӣ.",
+
+        reply_markup=InlineKeyboardMarkup([
+
+            [
+                InlineKeyboardButton(
+                    "📚 Кушодани дарсҳо",
+                    callback_data="lessons"
+                )
+            ],
+
+            [
+                InlineKeyboardButton(
+                    "👤 Профил",
+                    callback_data="profile"
+                )
+            ],
+
+        ])
+    )
+
+
+# ==================================================
+# ABOUT
+# ==================================================
+
+async def about(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    await query.edit_message_text(
+
+        "ℹ️ PYTHON ACADEMY\n\n"
+
+        "🐍 Боти омӯзиши Python\n\n"
+
+        "📚 20 дарс\n"
+        "📝 Тестҳо\n"
+        "🏆 Системаи холҳо\n"
+        "📊 Пешрафт\n"
+        "⭐ Premium бо Telegram Stars",
+
+        reply_markup=InlineKeyboardMarkup([
+
+            [
+                InlineKeyboardButton(
+                    "🏠 Меню",
+                    callback_data="menu"
+                )
+            ]
+
+        ])
+    )
+
+
+# ==================================================
+# MENU
+# ==================================================
+
+async def menu(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    query = update.callback_query
+
+    await query.answer()
+
+    await query.edit_message_text(
+
+        "🏠 МЕНЮИ АСОСӢ",
+
+        reply_markup=main_menu()
+    )
+
+
+# ==================================================
+# HELP
+# ==================================================
+
+async def help_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    await update.message.reply_text(
+
+        "ℹ️ КОМАНДҲО\n\n"
+
+        "/start — оғоз\n"
+        "/help — кӯмак\n"
+        "/profile — профил\n"
+        "/premium — Premium"
+    )
+
+
+# ==================================================
+# PROFILE COMMAND
+# ==================================================
+
+async def profile_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    user = update.effective_user
+
+    create_user(
+        user.id,
+        user.first_name or "User"
+    )
+
+    data = get_user(user.id)
+
+    premium_status = (
+
+        "⭐ ФАЪОЛ"
+
+        if data["premium"]
+
+        else "🔒 Нест"
+    )
+
+    await update.message.reply_text(
+
+        "👤 ПРОФИЛ\n\n"
+
+        f"Ном: {data['name']}\n"
+        f"🏆 Хол: {data['points']}\n"
+        f"📚 Дарсҳо: {len(data['lessons'])}/20\n"
+        f"📝 Ҷавобҳои дуруст: {data['tests']}\n"
+        f"⭐ Premium: {premium_status}"
+    )
+
+
+# ==================================================
+# PREMIUM COMMAND
+# ==================================================
+
+async def premium_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    user = get_user(
+        update.effective_user.id
+    )
+
+    if user["premium"]:
+
+        await update.message.reply_text(
+
+            "⭐ Premium аллакай фаъол аст!\n\n"
+            "📚 Ҳамаи 20 дарс барои ту кушодаанд."
+        )
+
+        return
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                f"⭐ Харидани Premium — {PREMIUM_STARS} Stars",
+                callback_data="buy_premium"
+            )
+        ]
+
+    ]
+
+    await update.message.reply_text(
+
+        "⭐ PYTHON ACADEMY PREMIUM\n\n"
+
+        "📚 Дарсҳои 11–20\n"
+        "🚀 Мавзӯъҳои пешрафта\n"
+        "💻 Лоиҳаҳои бештар\n"
+        "🎯 Машқҳои иловагӣ\n\n"
+
+        f"💫 Нарх: {PREMIUM_STARS} Stars",
+
+        reply_markup=InlineKeyboardMarkup(
+            keyboard
+        )
+    )
+
+
+# ==================================================
+# ERROR HANDLER
+# ==================================================
+
+async def error_handler(
+    update: object,
+    context: ContextTypes.DEFAULT_TYPE
+):
+
+    print(
+        "❌ ERROR:",
+        context.error
+    )
+
+
+# ==================================================
+# MAIN
+# ==================================================
+
+def main():
+
+    print(
+        "===================================="
+    )
+
+    print(
+        "🤖 Python Academy Bot фаъол шуд..."
+    )
+
+    print(
+        "📡 Бот ба Telegram пайваст шуд."
+    )
+
+    print(
+        "⏳ Бот мунтазири паёмҳо мебошад..."
+    )
+
+    print(
+        "===================================="
+    )
+
+    app = (
+        Application
+        .builder()
+        .token(TOKEN)
+        .build()
+    )
+
+    # ==================================================
+    # COMMANDS
+    # ==================================================
+
+    app.add_handler(
+        CommandHandler(
+            "start",
+            start
+        )
+    )
+
+    app.add_handler(
+        CommandHandler(
+            "help",
+            help_command
+        )
+    )
+
+    app.add_handler(
+        CommandHandler(
+            "profile",
+            profile_command
+        )
+    )
+
+    app.add_handler(
+        CommandHandler(
+            "premium",
+            premium_command
+        )
+    )
+
+    # ==================================================
+    # CALLBACK BUTTONS
+    # ==================================================
+
+    app.add_handler(
+        CallbackQueryHandler(
+            show_lessons,
+            pattern=r"^lessons$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            show_tests,
+            pattern=r"^tests$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            open_lesson,
+            pattern=r"^lesson_[0-9]+$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            start_test,
+            pattern=r"^test_[0-9]+$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            answer_test,
+            pattern=r"^answer_[0-9]+_[0-9]+$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            profile,
+            pattern=r"^profile$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            progress,
+            pattern=r"^progress$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            premium,
+            pattern=r"^premium$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            buy_premium,
+            pattern=r"^buy_premium$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            about,
+            pattern=r"^about$"
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            menu,
+            pattern=r"^menu$"
+        )
+    )
+
+    # ==================================================
+    # TELEGRAM PAYMENTS
+    # ==================================================
+
+    app.add_handler(
+        PreCheckoutQueryHandler(
+            precheckout_callback
+        )
+    )
+
+    app.add_handler(
+        MessageHandler(
+            filters.SUCCESSFUL_PAYMENT,
+            successful_payment
+        )
+    )
+
+    # ==================================================
+    # ERROR HANDLER
+    # ==================================================
+
+    app.add_error_handler(
+        error_handler
+    )
+
+    # ==================================================
+    # START BOT
+    # ==================================================
+
+    print(
+        "🚀 Бот ҳоло фаъол аст!"
+    )
+
+    app.run_polling(
+        drop_pending_updates=True
+    )
+
+
+# ==================================================
+# START PROGRAM
+# ==================================================
+
+if __name__ == "__main__":
+    main()
